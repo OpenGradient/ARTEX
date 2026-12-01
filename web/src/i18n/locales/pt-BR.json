@@ -2792,5 +2792,9 @@
   "The shared browser starts when an agent first uses a browser tool. Start it now to sign in to the target before a task runs.": "The shared browser starts when an agent first uses a browser tool. Start it now to sign in to the target before a task runs.",
   "Start browser": "Start browser",
   "Click and type in the view. Agent browser tools are paused until you press Hand back.": "Click and type in the view. Agent browser tools are paused until you press Hand back.",
-  "Clicking or typing in the view takes control from the agent.": "Clicking or typing in the view takes control from the agent."
+  "Clicking or typing in the view takes control from the agent.": "Clicking or typing in the view takes control from the agent.",
+  "DreamFort (private TEE inference)": "DreamFort (inferência TEE privada)",
+  "{format} (legacy)": "{format} (legado)",
+  "Only selectable for the openai format. DreamFort's field name is fixed as max_tokens.": "Selecionável apenas para o formato openai. O nome do campo do DreamFort é fixo: max_tokens.",
+  "No base URL needed. Every request is <b>HPKE-sealed to a TEE enclave</b> picked from the on-chain OpenGradient registry and routed through DreamFort's relay, then verified against the enclave's signature: the relay sees your key but only ciphertext. Get a df_sk_… key at api.dreamfort.ai.": "Nenhuma URL base é necessária. Cada requisição é <b>selada com HPKE para um enclave TEE</b> escolhido no registro OpenGradient on-chain e roteada pelo relay do DreamFort, depois verificada contra a assinatura do enclave: o relay vê sua chave, mas apenas o ciphertext. Obtenha uma chave df_sk_… em api.dreamfort.ai."
 }

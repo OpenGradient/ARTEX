@@ -32,6 +32,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/dreamfort"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/notify"
 	"github.com/Autumn-27/artex/sandbox"
@@ -2796,6 +2797,13 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 			req.Proxy = storedProfile.Proxy
 		}
 	}
+	// DreamFort serves its catalog from a public, code-owned endpoint; no API
+	// key is needed to list models, and the response shape differs from the
+	// OpenAI/Anthropic {"data": [...]} one the candidates below parse.
+	if strings.TrimSpace(req.Provider) == "dreamfort" {
+		s.pgListDreamfortModels(w, r, req.Proxy)
+		return
+	}
 	// Resolve API key: form input > profile stored key. The stored key is only
 	// sent over the exact endpoint and proxy route it was saved for.
 	apiKey := strings.TrimSpace(req.APIKey)
@@ -2984,6 +2992,39 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 		lastErr = "no model list received"
 	}
 	writeJSON(w, 200, map[string]any{"ok": false, "error": lastErr})
+}
+
+// pgListDreamfortModels fetches DreamFort's public model catalog for the
+// profile form's model picker. Both the relay origin and (implicitly, for
+// inference) the on-chain registry are code-owned constants, validated through
+// the same guard as caller-supplied endpoints.
+func (s *Server) pgListDreamfortModels(w http.ResponseWriter, r *http.Request, proxy string) {
+	guard := newModelURLGuard(s)
+	var proxyURL *url.URL
+	if p := strings.TrimSpace(proxy); p != "" {
+		var err error
+		proxyURL, err = guard.validateURL(r.Context(), p, "proxy")
+		if err != nil {
+			writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+	}
+	if _, err := guard.validateURL(r.Context(), dreamfort.CatalogURL, "endpoint"); err != nil {
+		writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	transport := s.modelTransport(guard, proxyURL)
+	defer transport.CloseIdleConnections()
+	models, err := dreamfort.FetchModels(r.Context(), "", transport)
+	if err != nil {
+		writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	ids := make([]string, 0, len(models))
+	for _, m := range models {
+		ids = append(ids, m.ID)
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "models": ids})
 }
 
 // --- prompt template helpers (Go text/template + catalog whitelist) ---

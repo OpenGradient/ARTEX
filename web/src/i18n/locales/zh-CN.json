@@ -2792,5 +2792,9 @@
   "The shared browser starts when an agent first uses a browser tool. Start it now to sign in to the target before a task runs.": "共享浏览器会在智能体首次使用浏览器工具时启动。现在启动它，可在任务运行前先登录目标。",
   "Start browser": "启动浏览器",
   "Click and type in the view. Agent browser tools are paused until you press Hand back.": "在视图中点击和输入。在您点击“交还”之前，智能体的浏览器工具会暂停。",
-  "Clicking or typing in the view takes control from the agent.": "在视图中点击或输入会从智能体手中接管控制。"
+  "Clicking or typing in the view takes control from the agent.": "在视图中点击或输入会从智能体手中接管控制。",
+  "DreamFort (private TEE inference)": "DreamFort（私有 TEE 推理）",
+  "{format} (legacy)": "{format}（旧版）",
+  "Only selectable for the openai format. DreamFort's field name is fixed as max_tokens.": "仅 openai 格式可选。DreamFort 的字段名固定为 max_tokens。",
+  "No base URL needed. Every request is <b>HPKE-sealed to a TEE enclave</b> picked from the on-chain OpenGradient registry and routed through DreamFort's relay, then verified against the enclave's signature: the relay sees your key but only ciphertext. Get a df_sk_… key at api.dreamfort.ai.": "无需填写 Base URL。每个请求都会<b>通过 HPKE 密封至 TEE 飞地</b>（从链上 OpenGradient 注册表中选取），经由 DreamFort 中继路由，并根据飞地签名进行验证：中继能看到你的密钥，但内容只有密文。可在 api.dreamfort.ai 获取 df_sk_… 密钥。"
 }

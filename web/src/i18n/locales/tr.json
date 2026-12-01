@@ -2792,5 +2792,9 @@
   "The shared browser starts when an agent first uses a browser tool. Start it now to sign in to the target before a task runs.": "Paylaşılan tarayıcı, bir ajan ilk kez bir tarayıcı aracı kullandığında başlar. Bir görev çalışmadan önce hedefte oturum açmak için şimdi başlatın.",
   "Start browser": "Tarayıcıyı başlat",
   "Click and type in the view. Agent browser tools are paused until you press Hand back.": "Görünümde tıklayın ve yazın. Geri ver'e basana kadar ajanın tarayıcı araçları duraklatılır.",
-  "Clicking or typing in the view takes control from the agent.": "Görünümde tıklamak veya yazmak kontrolü ajandan alır."
+  "Clicking or typing in the view takes control from the agent.": "Görünümde tıklamak veya yazmak kontrolü ajandan alır.",
+  "DreamFort (private TEE inference)": "DreamFort (özel TEE çıkarımı)",
+  "{format} (legacy)": "{format} (eski)",
+  "Only selectable for the openai format. DreamFort's field name is fixed as max_tokens.": "Yalnızca openai formatı için seçilebilir. DreamFort'un alan adı max_tokens olarak sabittir.",
+  "No base URL needed. Every request is <b>HPKE-sealed to a TEE enclave</b> picked from the on-chain OpenGradient registry and routed through DreamFort's relay, then verified against the enclave's signature: the relay sees your key but only ciphertext. Get a df_sk_… key at api.dreamfort.ai.": "Temel URL gerekmez. Her istek, zincir üzerindeki OpenGradient kayıt defterinden seçilen bir <b>TEE enclave'ine HPKE ile mühürlenir</b> ve DreamFort'un aktarıcısı üzerinden yönlendirilir, ardından enclave'in imzasıyla doğrulanır: aktarıcı anahtarınızı görür ama yalnızca şifreli metni görür. api.dreamfort.ai adresinden df_sk_… anahtarı alın."
 }

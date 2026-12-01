@@ -28,6 +28,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/archivestore"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/dreamfort"
 	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/llmpool"
@@ -1794,6 +1795,17 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	if cfg.Format == agent.FormatOllama && strings.TrimSpace(req.BaseURL) == "" {
 		guard.allowDefaultOllama()
+	} else if cfg.Format == agent.FormatDreamfort {
+		// DreamFort's relay and the on-chain TEE registry are code-owned
+		// constants, not caller input; validate them through the same guard so a
+		// DNS failure or a private-IP answer surfaces as a clean error instead of
+		// a hanging dial.
+		for _, endpoint := range []string{dreamfort.CatalogURL, dreamfort.DefaultRPCURL} {
+			if _, err := guard.validateURL(r.Context(), endpoint, "endpoint"); err != nil {
+				writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+		}
 	} else if strings.TrimSpace(cfg.BaseURL) != "" {
 		if _, err := guard.validateURL(r.Context(), cfg.BaseURL, "endpoint"); err != nil {
 			writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})

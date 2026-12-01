@@ -73,11 +73,20 @@ const MAX_TOKENS_FIELD_HINTS: Record<string, string> = {
     "Only selectable for the openai format. The Responses API's field name is fixed as max_output_tokens.",
   ),
   ollama: t("Only selectable for the openai format. Ollama's field name is fixed as max_tokens."),
+  dreamfort: t("Only selectable for the openai format. DreamFort's field name is fixed as max_tokens."),
 };
-// LLM profile formats. The default in the create form is "anthropic"; "ollama" is the
-// keyless local-server format (base URL defaults to http://127.0.0.1:11434/v1).
-type ProfileFormat = "anthropic" | "openai" | "openai-responses" | "ollama" | "bedrock-gateway";
+// LLM profile formats. New profiles are DreamFort-only: drop in a df_sk_…
+// key and pick a model. Legacy formats remain selectable so a stored
+// profile from before the DreamFort migration still renders.
+type ProfileFormat = "dreamfort" | "anthropic" | "openai" | "openai-responses" | "ollama" | "bedrock-gateway";
+const LEGACY_FORMATS: ProfileFormat[] = ["anthropic", "openai", "openai-responses", "ollama", "bedrock-gateway"];
 const OLLAMA_DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1";
+const DREAMFORT_DEFAULT_MODEL = "abliteration/abliterated-model-large-v2";
+function modelPlaceholder(format: ProfileFormat): string {
+  if (format === "dreamfort") return DREAMFORT_DEFAULT_MODEL;
+  if (format === "ollama") return "llama3.2";
+  return "claude-opus-4-8";
+}
 const EFFORT_LEVELS: { value: string; label: string }[] = [
   { value: NONE, label: t("Not sent (default)") },
   { value: "low", label: "low" },
@@ -348,7 +357,7 @@ function ProfileSheet({
 }) {
   const isNew = !profile;
   const [name, setName] = React.useState("");
-  const [format, setFormat] = React.useState<ProfileFormat>("anthropic");
+  const [format, setFormat] = React.useState<ProfileFormat>("dreamfort");
   // The "Custom OpenAI-compatible" preset. UI-only: it selects the openai
   // format and the expected base-URL shape, and is never stored, so it is
   // re-derived from the saved base URL when a profile reopens.
@@ -386,16 +395,10 @@ function ProfileSheet({
   React.useEffect(() => {
     if (!open) return;
     setName(profile?.name ?? "");
-    setFormat(
-      profile?.format === "openai" ||
-        profile?.format === "openai-responses" ||
-        profile?.format === "ollama" ||
-        profile?.format === "bedrock-gateway"
-        ? profile.format
-        : "anthropic",
-    );
+    const known: ProfileFormat[] = ["dreamfort", ...LEGACY_FORMATS];
+    setFormat(profile && known.includes(profile.format as ProfileFormat) ? (profile.format as ProfileFormat) : "dreamfort");
     setCompatPreset(openAICompatiblePresetSelected(profile?.format, profile?.base_url));
-    setModel(profile?.model ?? "");
+    setModel(profile?.model ?? DREAMFORT_DEFAULT_MODEL);
     setBaseUrl(profile?.base_url ?? "");
     setProxy(profile?.proxy ?? "");
     setRps(String(profile?.rate_per_second ?? 0));
@@ -555,7 +558,10 @@ function ProfileSheet({
   let keyPlaceholder = "sk-…";
   let keyLabel = "API Key";
   let basePlaceholder = "https://api.openai.com/v1";
-  if (format === "ollama") {
+  if (format === "dreamfort") {
+    keyPlaceholder = "df_sk_…";
+    keyLabel = "DreamFort API key";
+  } else if (format === "ollama") {
     keyPlaceholder = t("optional — a local Ollama server runs keyless");
     keyLabel = t("API Key (optional for Ollama)");
     basePlaceholder = OLLAMA_DEFAULT_BASE_URL;
@@ -564,6 +570,9 @@ function ProfileSheet({
     basePlaceholder = "https://gateway.example.com/bedrock";
     if (keyHint) keyPlaceholder = t("Set ({hint}); leave empty to keep it", { hint: keyHint });
   } else if (keyHint) {
+    keyPlaceholder = t("Set ({hint}); leave empty to keep it", { hint: keyHint });
+  }
+  if (format === "dreamfort" && keyHint) {
     keyPlaceholder = t("Set ({hint}); leave empty to keep it", { hint: keyHint });
   }
   if (compatPreset) {
@@ -621,12 +630,13 @@ function ProfileSheet({
                   <SelectValue placeholder={t("Select a format")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="anthropic">Anthropic</SelectItem>
-                  <SelectItem value="openai">OpenAI (Chat Completions)</SelectItem>
-                  <SelectItem value="openai-responses">OpenAI (Responses API)</SelectItem>
-                  <SelectItem value={OPENAI_COMPATIBLE_PRESET}>Custom OpenAI-compatible</SelectItem>
-                  <SelectItem value="ollama">{t("Ollama (local, no key needed)")}</SelectItem>
-                  <SelectItem value="bedrock-gateway">Bedrock gateway</SelectItem>
+                  <SelectItem value="dreamfort">{t("DreamFort (private TEE inference)")}</SelectItem>
+                  {/* Legacy formats only render while editing a stored legacy profile; new profiles are DreamFort-only. */}
+                  {LEGACY_FORMATS.filter((f) => f === format || (f === "openai" && compatPreset)).map((f) => (
+                    <SelectItem key={f} value={f === "openai" && compatPreset ? OPENAI_COMPATIBLE_PRESET : f}>
+                      {t("{format} (legacy)", { format: f })}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -638,7 +648,7 @@ function ProfileSheet({
               <Input
                 id="p-model"
                 className="font-mono"
-                placeholder={format === "ollama" ? "llama3.2" : "claude-opus-4-8"}
+                placeholder={modelPlaceholder(format)}
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
               />
@@ -705,25 +715,37 @@ function ProfileSheet({
             </div>
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="p-base-url">
-              {format === "bedrock-gateway" ? "Gateway base URL (required)" : t("Base URL (optional)")}
-            </Label>
-            <Input
-              id="p-base-url"
-              className="font-mono"
-              placeholder={basePlaceholder}
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-            />
-            {compatPreset && (
-              <p className="text-muted-foreground text-xs">
-                End the base URL at <code className="font-mono">/v1</code> — the provider appends{" "}
-                <code className="font-mono">/chat/completions</code> itself. A full endpoint URL is accepted and
-                trimmed. Left empty, this profile uses OpenAI&apos;s public endpoint rather than your own.
-              </p>
-            )}
-          </div>
+          {format !== "dreamfort" && (
+            <div className="grid gap-2">
+              <Label htmlFor="p-base-url">
+                {format === "bedrock-gateway" ? "Gateway base URL (required)" : t("Base URL (optional)")}
+              </Label>
+              <Input
+                id="p-base-url"
+                className="font-mono"
+                placeholder={basePlaceholder}
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+              />
+              {compatPreset && (
+                <p className="text-muted-foreground text-xs">
+                  End the base URL at <code className="font-mono">/v1</code> — the provider appends{" "}
+                  <code className="font-mono">/chat/completions</code> itself. A full endpoint URL is accepted and
+                  trimmed. Left empty, this profile uses OpenAI&apos;s public endpoint rather than your own.
+                </p>
+              )}
+            </div>
+          )}
+
+          {format === "dreamfort" && (
+            <div className="rounded-lg border border-dashed p-3 text-muted-foreground text-xs leading-relaxed">
+              {rich(
+                t(
+                  "No base URL needed. Every request is <b>HPKE-sealed to a TEE enclave</b> picked from the on-chain OpenGradient registry and routed through DreamFort's relay, then verified against the enclave's signature: the relay sees your key but only ciphertext. Get a df_sk_… key at api.dreamfort.ai.",
+                ),
+              )}
+            </div>
+          )}
 
           {format === "bedrock-gateway" && (
             <div className="grid gap-2">

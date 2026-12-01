@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Autumn-27/artex/dreamfort"
 	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/compaction"
@@ -157,6 +158,24 @@ const (
 const FormatOllama llm.Format = "ollama"
 const FormatBedrockGateway llm.Format = "bedrock-gateway"
 
+// FormatDreamfort marks a DreamFort (OpenGradient) profile: requests are
+// HPKE-sealed to a TEE enclave picked from the on-chain registry and routed
+// through DreamFort's developer relay, then decrypted and verified against
+// the enclave's signature. On the wire it speaks llm.FormatOpenAI; the
+// dreamfort.Transport handles the sealing under the hood. The default model
+// is Abliterated GLM-5.3 (abliteration/abliterated-model-large-v2).
+const FormatDreamfort llm.Format = "dreamfort"
+
+// DefaultDreamfortModel is ARTEX's default model: Abliterated GLM-5.3.
+const DefaultDreamfortModel = dreamfort.DefaultModel
+
+// defaultDreamfortBaseURL is the placeholder OpenAI base URL the dreamfort
+// profile resolves against; requests never reach this host — the dreamfort
+// transport routes them through the relay. Like the Ollama default, it must
+// never end up empty: an empty BaseURL would let the SDK fall back to
+// OpenAI's public endpoint.
+const defaultDreamfortBaseURL = dreamfort.PlaceholderBaseURL
+
 // DefaultOllamaBaseURL is the base of Ollama's OpenAI-compatible endpoint the
 // provider appends /chat/completions to. Must never end up empty: with an
 // empty BaseURL, the SDK would fall back to OpenAI's public endpoint.
@@ -234,20 +253,23 @@ func compactionConfig(windowTokens int) *compaction.Config {
 
 // FromEnv resolves the LLM provider config:
 //
-//	ARTEX_LLM_PROVIDER = anthropic|openai|openai-responses|ollama (default: inferred from keys)
+//	ARTEX_LLM_PROVIDER = dreamfort|anthropic|openai|openai-responses|ollama (default: inferred from keys)
 //	ARTEX_LLM_MODEL    = model id        (default: per provider)
 //	ARTEX_LLM_BASE_URL = endpoint        (optional; ollama defaults to localhost:11434/v1)
 //	ARTEX_LLM_PROXY    = proxy URL        (optional; http/https/socks5)
-//	ANTHROPIC_API_KEY / OPENAI_API_KEY         = credentials (unused for ollama)
+//	DREAMFORT_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY = credentials (unused for ollama)
 func FromEnv() (Config, bool) {
 	// Case- and space-insensitive: "Ollama" used to miss every case below and
 	// fall through to anthropic, sending ANTHROPIC_API_KEY to the Ollama base URL.
 	prov := strings.ToLower(strings.TrimSpace(os.Getenv("ARTEX_LLM_PROVIDER")))
 	anthKey := os.Getenv("ANTHROPIC_API_KEY")
 	oaiKey := os.Getenv("OPENAI_API_KEY")
+	dfKey := strings.TrimSpace(os.Getenv("DREAMFORT_API_KEY"))
 
 	if prov == "" {
 		switch {
+		case dfKey != "":
+			prov = "dreamfort"
 		case anthKey != "":
 			prov = "anthropic"
 		case oaiKey != "":
@@ -266,6 +288,18 @@ func FromEnv() (Config, bool) {
 		Stream: !isFalsy(os.Getenv("ARTEX_LLM_STREAM")),
 	}
 	switch prov {
+	case "dreamfort":
+		c.Format = FormatDreamfort
+		c.APIKey = dfKey
+		if c.APIKey == "" {
+			c.APIKey = strings.TrimSpace(os.Getenv("ARTEX_LLM_API_KEY"))
+		}
+		// The relay is fixed; an operator-supplied base URL is meaningless and
+		// would only desynchronize credential-route checks.
+		c.BaseURL = ""
+		if c.Model == "" {
+			c.Model = DefaultDreamfortModel
+		}
 	case "openai":
 		c.Format = llm.FormatOpenAI
 		c.APIKey = oaiKey
@@ -322,6 +356,15 @@ func ConfigFrom(provider, model, baseURL, apiKey, proxy string) Config {
 		Stream:  true, // streaming by default; the caller overrides per profile
 	}
 	switch strings.TrimSpace(provider) {
+	case "dreamfort":
+		c.Format = FormatDreamfort
+		// The DreamFort relay is a fixed, code-owned endpoint; a user-supplied
+		// base URL is ignored so a profile can never point the key at another
+		// host. Normalized to "" so credential-route comparisons stay stable.
+		c.BaseURL = ""
+		if c.Model == "" {
+			c.Model = DefaultDreamfortModel
+		}
 	case "openai":
 		c.Format = llm.FormatOpenAI
 		// provider appends "/chat/completions"; tolerate a full endpoint URL.
@@ -372,7 +415,7 @@ func isFalsy(s string) bool {
 }
 
 // Provider returns the short provider name
-// ("anthropic"/"openai"/"openai-responses"/"ollama").
+// ("anthropic"/"openai"/"openai-responses"/"ollama"/"dreamfort").
 func (c Config) Provider() string {
 	switch c.Format {
 	case llm.FormatOpenAI:
@@ -383,6 +426,8 @@ func (c Config) Provider() string {
 		return "ollama"
 	case FormatBedrockGateway:
 		return "bedrock-gateway"
+	case FormatDreamfort:
+		return "dreamfort"
 	}
 	return "anthropic"
 }
@@ -453,6 +498,26 @@ func (c Config) NewProvider() (llm.Provider, error) {
 		qt := client.Transport.(quotaAwareTransport)
 		qt.base = &bedrockGatewayTransport{base: qt.base, baseURL: baseURL, token: apiKey, model: c.Model, headers: headers}
 		client.Transport = qt
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
+	if wireFormat == FormatDreamfort {
+		wireFormat = llm.FormatOpenAI
+		// Bundle the placeholder defaults so a dreamfort config can never leak
+		// toward the SDK's env-driven fallbacks: BaseURL to OpenAI's public
+		// endpoint, APIKey to OPENAI_API_KEY. The host is a ".invalid" sentinel;
+		// the dreamfort transport seals and reroutes every request.
+		if strings.TrimSpace(baseURL) == "" {
+			baseURL = defaultDreamfortBaseURL
+		}
+		if strings.TrimSpace(apiKey) == "" {
+			return nil, fmt.Errorf("dreamfort: an API key (df_sk_…) is required")
+		}
+		qt := client.Transport.(quotaAwareTransport)
+		qt.base = dreamfort.NewTransport(qt.base, apiKey)
+		client.Transport = qt
+		// The placeholder host must never be followed anywhere: the transport
+		// synthesizes responses, and a redirect could only replay credentials at
+		// another origin.
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 	lc := llm.Config{

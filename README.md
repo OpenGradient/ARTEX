@@ -343,8 +343,10 @@ worker remains confined to the intent it claimed.
 
 ## Installation
 
-> Requires **PostgreSQL**; exploration requires an **LLM** (`ANTHROPIC_API_KEY` or
-> `OPENAI_API_KEY`, also configurable in the UI).
+> Requires **PostgreSQL**; exploration requires an **LLM**. The default provider is
+> **DreamFort** (`DREAMFORT_API_KEY`, a `df_sk_…` key from api.dreamfort.ai — every
+> request is HPKE-sealed to a TEE enclave and verified against its signature);
+> `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` and UI-configured profiles also work.
 
 ### Option 1: one-click install script (recommended)
 
@@ -372,7 +374,7 @@ Build from a checkout with Docker Compose:
 ```bash
 git clone https://github.com/BaaRai/ARTEX.git
 cd ARTEX
-cp .env.example .env            # set POSTGRES_PASSWORD, optionally ANTHROPIC_API_KEY
+cp .env.example .env            # set POSTGRES_PASSWORD, optionally DREAMFORT_API_KEY
 docker compose up -d --build
 # → http://localhost:8787
 ```
@@ -602,10 +604,15 @@ runtime supports it.
 }
 ```
 
-**LLM**: `export ANTHROPIC_API_KEY=sk-...` (or `OPENAI_API_KEY`), or configure it in the UI's
-"LLM Configuration" page, which can also add a local Ollama server as a keyless provider (format
-"Ollama", default base URL `http://127.0.0.1:11434/v1`). Optional:
-`ARTEX_LLM_PROVIDER` (`anthropic | openai | openai-responses | ollama | bedrock-gateway`), `ARTEX_LLM_MODEL`,
+**LLM**: the default provider is **DreamFort** — `export DREAMFORT_API_KEY=df_sk_...` (create a
+key at api.dreamfort.ai; default model `abliteration/abliterated-model-large-v2`, Abliterated
+GLM-5.3). Requests are HPKE-sealed to a TEE enclave picked from the on-chain OpenGradient
+registry and routed through DreamFort's relay; replies are verified against the enclave's RSA
+signature before they reach the agent. You can also configure everything in the UI's "LLM
+Configuration" page (drop in a `df_sk_…` key, pick a model from the catalog), and the legacy
+formats (`anthropic`, `openai`, `openai-responses`, a local keyless Ollama server at default base
+URL `http://127.0.0.1:11434/v1`, `bedrock-gateway`) remain available. Optional:
+`ARTEX_LLM_PROVIDER` (`dreamfort | anthropic | openai | openai-responses | ollama | bedrock-gateway`), `ARTEX_LLM_MODEL`,
 `ARTEX_LLM_BASE_URL`, `ARTEX_LLM_PROXY`. The model list and the connection test only reach public addresses; to test a local server, add its exact `host:port` to `ARTEX_LLM_PRIVATE_ENDPOINTS` (comma-separated, for example `host.docker.internal:11434`).
 
 **Base URL gotcha**: for the Anthropic format, enter the host **without** `/v1` (for example
