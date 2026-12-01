@@ -3154,19 +3154,20 @@ export const audit: Audit = {
 export const llmProfiles: LLMProfile[] = [
   {
     id: "1",
-    name: "Claude Opus 4.8",
-    format: "anthropic",
-    model: "claude-opus-4-8",
-    api_key_hint: "…a3f2",
+    name: "DreamFort · Abliterated GLM-5.3",
+    format: "dreamfort",
+    model: "abliteration/abliterated-model-large-v2",
+    api_key_hint: "df_sk_…a3f2",
     rate_per_second: 0,
     rate_per_minute: 0,
     context_window_k: 1000,
-    thinking_type: "enabled",
-    reasoning_effort: "high",
+    thinking_type: "",
+    reasoning_effort: "low",
     is_default: true,
     priority: 0,
     pool_exclude: false,
-    // anthropic's field names are fixed, so max_tokens_field is always empty.
+    // DreamFort speaks Chat Completions under the sealed channel, so the cap
+    // rides on the standard max_tokens field.
     max_tokens: 0,
     max_tokens_field: "",
   },
@@ -3193,16 +3194,16 @@ export const llmProfiles: LLMProfile[] = [
 
 export const llmConfig = {
   configured: true,
-  provider: "anthropic",
-  model: "claude-opus-4-8",
+  provider: "dreamfort",
+  model: "abliteration/abliterated-model-large-v2",
   base_url: "",
   proxy: "",
   key_set: true,
   rate_per_second: 0,
   rate_per_minute: 0,
   context_window_k: 1000,
-  thinking_type: "enabled",
-  reasoning_effort: "high",
+  thinking_type: "",
+  reasoning_effort: "low",
 };
 
 // ── Agents ───────────────────────────────────────────────────────────────────

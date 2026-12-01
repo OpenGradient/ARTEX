@@ -38,20 +38,45 @@ justify it, and every autonomous action passes through scope rules, approval gat
   findings, evidence quotes and retests are tied to the exact request/response.
 - **Autonomy with brakes.** Human-in-the-loop approvals, argv-prefix rules, scope/deny gates,
   token and turn budgets, a target noise governor, and prompt-injection framing on tool output.
-- **Self-hosted and model-agnostic.** One Go binary with the Next.js UI embedded, PostgreSQL,
-  your own Anthropic/OpenAI-compatible endpoint, or a local Ollama.
+- **Self-hosted with private, verified inference.** One Go binary with the Next.js UI embedded and
+  PostgreSQL, orchestrated by **DreamFort**: prompts are HPKE-sealed to a hardware-attested TEE
+  enclave and replies are signature-verified before they reach the agent. Legacy
+  Anthropic/OpenAI-compatible endpoints and a local Ollama remain available as fallback providers.
 
 ---
 
 > **Installing ARTEX for the first time?** [INSTALL.md](INSTALL.md) has the three-command Docker
 > setup, the first login with the setup token, and fixes for the most common installation errors.
 
+## DreamFort: private, TEE-verified inference (default)
+
+ARTEX's default LLM provider is **DreamFort** ([OpenGradient](https://opengradient.ai)): agent
+orchestration runs on confidential, hardware-attested inference instead of a plain cloud API.
+
+- **Prompts stay sealed.** Every request is HPKE-sealed (RFC 9180) to a TEE enclave picked from
+  the on-chain OpenGradient registry and routed through DreamFort's relay. The relay sees your
+  API key and IP but only ciphertext; the enclave sees the prompt but never your identity.
+- **Replies are verified.** Each response is decrypted and checked against the enclave's RSA-PSS
+  signature (over the request hash, output hash and timestamp) before a token reaches the agent —
+  the trust chain is anchored on-chain, never in the relay.
+- **Unrestricted open models.** The default is **Abliterated GLM-5.3**
+  (`abliteration/abliterated-model-large-v2`), an unrestricted open-weight model suited to
+  offensive-security work; the catalog also offers other open and abliterated models.
+- **Two minutes to set up.** Create a `df_sk_…` developer key at
+  [api.dreamfort.ai](https://api.dreamfort.ai), set `DREAMFORT_API_KEY` in `.env` — or skip the
+  env entirely and drop the key into **System → LLM**, where the model picker lists the live
+  DreamFort catalog. See [docs/dreamfort.md](docs/dreamfort.md) for the protocol, privacy
+  properties and troubleshooting.
+
+Legacy providers (Anthropic, OpenAI-compatible endpoints, a local keyless Ollama server, Bedrock
+gateway) remain selectable for stored profiles, but new profiles are DreamFort-first.
+
 ## Quick start
 
 ```bash
 git clone https://github.com/BaaRai/ARTEX.git
 cd ARTEX
-cp .env.example .env            # set POSTGRES_PASSWORD (and optionally an LLM key)
+cp .env.example .env            # set POSTGRES_PASSWORD, optionally a DreamFort key (df_sk_…)
 docker compose up -d --build    # builds from this checkout, starts PostgreSQL
 ```
 
@@ -324,8 +349,9 @@ worker remains confined to the intent it claimed.
 
 ### Platform
 
-- **LLM profiles with failover**: Anthropic, OpenAI, OpenAI-compatible relays and keyless Ollama;
-  multiple profiles per task with automatic failover.
+- **LLM profiles with failover**: DreamFort (TEE-verified private inference) by default, plus
+  legacy Anthropic, OpenAI-compatible relays and keyless Ollama profiles; multiple profiles per
+  task with automatic failover.
 - **Token accounting**: per-task and per-session usage, cache reads/writes, and an LLM record view
   for every call.
 - **MCP servers, skills, memory and a workspace**: extend the agent with remote tools and reusable
@@ -441,7 +467,7 @@ the file and `.env.example` once:
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/docker-compose.ghcr.yml
 curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/.env.example
-cp .env.example .env            # set POSTGRES_PASSWORD, optionally an LLM key
+cp .env.example .env            # set POSTGRES_PASSWORD, optionally a DreamFort key (df_sk_…)
 docker compose -f docker-compose.ghcr.yml pull
 docker compose -f docker-compose.ghcr.yml up -d
 # → http://localhost:8787  (docker compose -f docker-compose.ghcr.yml logs artex | grep "Setup token")
@@ -608,19 +634,21 @@ runtime supports it.
 key at api.dreamfort.ai; default model `abliteration/abliterated-model-large-v2`, Abliterated
 GLM-5.3). Requests are HPKE-sealed to a TEE enclave picked from the on-chain OpenGradient
 registry and routed through DreamFort's relay; replies are verified against the enclave's RSA
-signature before they reach the agent. You can also configure everything in the UI's "LLM
-Configuration" page (drop in a `df_sk_…` key, pick a model from the catalog), and the legacy
+signature before they reach the agent — see [docs/dreamfort.md](docs/dreamfort.md) for details.
+You can also configure everything in the UI's "LLM
+Configuration" page (drop in a `df_sk_…` key, pick a model from the live catalog), and the legacy
 formats (`anthropic`, `openai`, `openai-responses`, a local keyless Ollama server at default base
 URL `http://127.0.0.1:11434/v1`, `bedrock-gateway`) remain available. Optional:
 `ARTEX_LLM_PROVIDER` (`dreamfort | anthropic | openai | openai-responses | ollama | bedrock-gateway`), `ARTEX_LLM_MODEL`,
 `ARTEX_LLM_BASE_URL`, `ARTEX_LLM_PROXY`. The model list and the connection test only reach public addresses; to test a local server, add its exact `host:port` to `ARTEX_LLM_PRIVATE_ENDPOINTS` (comma-separated, for example `host.docker.internal:11434`).
 
-**Base URL gotcha**: for the Anthropic format, enter the host **without** `/v1` (for example
+**Base URL gotcha (legacy formats)**: for the Anthropic format, enter the host **without** `/v1` (for example
 `https://api.anthropic.com`); ARTEX appends `/v1/messages`. OpenAI-format providers append
 `/chat/completions` (or `/responses` for `openai-responses`), so their base **does** end in `/v1`
-(for example `https://api.openai.com/v1`).
+(for example `https://api.openai.com/v1`). DreamFort profiles take no base URL — the relay is
+fixed and requests are sealed and verified end-to-end.
 
-**OpenAI-compatible gateways**: any provider that serves an OpenAI-style
+**OpenAI-compatible gateways (legacy)**: any provider that serves an OpenAI-style
 `/v1/chat/completions` endpoint works through the **OpenAI** format — no dedicated format
 needed. Create a profile with format **OpenAI**, set **Base URL** to the gateway's `/v1`
 root, paste the key, then click the **↻** button next to *Model* to load the provider's
@@ -628,7 +656,7 @@ catalog (`GET /v1/models`) and pick a model; models the provider adds later appe
 next refresh. For example, [NotHoly](https://notholy.com) (offensive-security models) uses
 base URL `https://api.notholy.com/v1` with an API key from its console.
 
-**Bedrock gateway**: select **Bedrock gateway** in System → LLM for a gateway that
+**Bedrock gateway (legacy)**: select **Bedrock gateway** in System → LLM for a gateway that
 exposes the Bedrock `InvokeModel` and `InvokeModelWithResponseStream` paths and accepts
 bearer-token authentication. Enter the gateway's base URL (for example,
 `https://gateway.example.com/bedrock`), the full Bedrock model ID, and the token

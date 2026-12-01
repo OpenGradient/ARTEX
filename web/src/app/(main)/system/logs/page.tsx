@@ -25,7 +25,7 @@ const MOCK_LOGS: LogLine[] = [
     ts: "2026-11-14T03:55:01Z",
     level: "info",
     tag: "config",
-    text: "LLM configured from DB: anthropic / claude-opus-4-8",
+    text: "LLM configured from DB: dreamfort / abliteration/abliterated-model-large-v2",
   },
   {
     seq: 3,

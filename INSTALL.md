@@ -1,8 +1,10 @@
 # Install ARTEX
 
 ARTEX is self-hosted. The supported setup is Docker Compose, which starts ARTEX and PostgreSQL
-together. You need an LLM API key for exploration, but the console starts without one and you can
-add it later in the UI.
+together. Exploration needs an LLM: the default provider is **DreamFort** — a `df_sk_…` developer
+key from [api.dreamfort.ai](https://api.dreamfort.ai), which routes every request through
+HPKE-sealed, TEE-verified inference. The console starts fine without a key, and you can add one
+later in **System, LLM**.
 
 | Path | Needs | Use it when |
 | --- | --- | --- |
@@ -19,8 +21,10 @@ add it later in the UI.
   building instead of leaving an unhealthy runner after the image build (tracked in #742).
 - PostgreSQL 16 is started by the Compose files. A local binary or a standalone container needs an
   existing database.
-- An Anthropic or OpenAI compatible API key for exploration. It can be set in `.env` or later in
-  **System, LLM**.
+- A DreamFort API key (`df_sk_…`, created at [api.dreamfort.ai](https://api.dreamfort.ai)) for
+  exploration — ARTEX's default provider, with prompts HPKE-sealed to a TEE enclave and replies
+  signature-verified. It can be set in `.env` (`DREAMFORT_API_KEY`) or later in
+  **System, LLM**. Legacy Anthropic/OpenAI-compatible keys also work.
 - Ports 8787 (console) and 8788 (recording proxy) free on the host.
 
 ## Option 1: one-click script, recommended
@@ -46,7 +50,7 @@ docker compose logs artex | grep "Setup token"
 ```bash
 git clone https://github.com/BaaRai/ARTEX.git
 cd ARTEX
-cp .env.example .env            # set POSTGRES_PASSWORD, optionally an LLM key
+cp .env.example .env            # set POSTGRES_PASSWORD, optionally DREAMFORT_API_KEY
 docker compose up -d --build
 docker compose logs artex | grep "Setup token"
 ```
