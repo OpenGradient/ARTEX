@@ -180,7 +180,7 @@ jobs:
       - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         id: meta
         with:
-          images: ghcr.io/baarai/artex-${{ matrix.name }}
+          images: ghcr.io/opengradient/artex-${{ matrix.name }}
           tags: |
             type=ref,event=tag
             type=semver,pattern={{version}}
@@ -202,7 +202,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           tag="${GITHUB_REF_NAME}"
-          image="ghcr.io/baarai/artex-${{ matrix.name }}:${tag}"
+          image="ghcr.io/opengradient/artex-${{ matrix.name }}:${tag}"
           cfg="$(mktemp -d)"
           for attempt in 1 2 3; do
             if DOCKER_CONFIG="$cfg" docker manifest inspect "$image" >/dev/null; then

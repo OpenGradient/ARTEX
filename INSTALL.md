@@ -30,7 +30,7 @@ later in **System, LLM**.
 ## Option 1: one-click script, recommended
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
+git clone https://github.com/OpenGradient/ARTEX.git
 cd ARTEX
 ./install.sh
 ```
@@ -48,7 +48,7 @@ docker compose logs artex | grep "Setup token"
 ## Option 2: Docker Compose manual
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
+git clone https://github.com/OpenGradient/ARTEX.git
 cd ARTEX
 cp .env.example .env            # set POSTGRES_PASSWORD, optionally DREAMFORT_API_KEY
 docker compose up -d --build
@@ -111,7 +111,7 @@ not the console afterwards.
 - Prebuilt binaries and release archives: see [Installation](README.md#installation) options 3 and 5.
 - Build the binary from source: see option 4 in the same section.
 - Prebuilt GHCR images: the image is published from the next tagged release. Until then,
-  `docker-compose.ghcr.yml` and `docker pull ghcr.io/baarai/artex` return `denied`; use the checkout
+  `docker-compose.ghcr.yml` and `docker pull ghcr.io/opengradient/artex` return `denied`; use the checkout
   build above.
 
 ## Troubleshooting
